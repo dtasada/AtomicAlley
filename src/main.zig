@@ -18,16 +18,13 @@ const Screen = struct {
     height: i32,
 };
 
-const WORLD_W: usize = 128;
-const WORLD_H: usize = 128;
-
 const Game = struct {
     screen: Screen,
     title_screen: engine.Texture,
     title_music: rl.Sound,
     state: State,
     camera: rl.Camera3D,
-    world: world.World(WORLD_W, WORLD_H),
+    world: world.World,
     player: Player,
     prng: std.Random.DefaultPrng,
     rand: std.Random,
@@ -50,7 +47,7 @@ const Game = struct {
             "./resources/shaders/lighting.vert.glsl",
             "./resources/shaders/lighting.frag.glsl",
         );
-        light_shader.locs[@intFromEnum(rl.ShaderLocationIndex.vector_view)] = rl.getShaderLocation(light_shader, "viewPos");
+        light_shader.locs[@backingInt(rl.ShaderLocationIndex.vector_view)] = rl.getShaderLocation(light_shader, "viewPos");
         const ambient_loc = rl.getShaderLocation(light_shader, "ambient");
         const ambient: [4]f32 = .{ 0.1, 0.1, 0.1, 1.0 };
         rl.setShaderValue(light_shader, ambient_loc, &ambient, .vec4);
@@ -74,13 +71,13 @@ const Game = struct {
             },
             .state = .title,
             .camera = .{
-                .position = .init(71, 80, 71),
+                .position = .init(14, 16, 14),
                 .target = .init(0, 0, 0),
                 .up = .init(0, 1, 0),
-                .fovy = 60,
+                .fovy = 12,
                 .projection = .orthographic,
             },
-            .player = try .init(.init(0, 7, 0), light_shader),
+            .player = try .init(.init(0, 1.4, 0), light_shader),
             .prng = .init(@intFromFloat(rl.getTime() * 1000)),
             .world = undefined,
             .rand = undefined,
@@ -132,7 +129,7 @@ const Game = struct {
                     const text_size = rl.measureTextEx(
                         self.font,
                         "press <SPACE> to continue",
-                        @intFromEnum(engine.FontSize.title),
+                        @backingInt(engine.FontSize.title),
                         0.0,
                     );
                     rl.drawTextEx(
@@ -142,7 +139,7 @@ const Game = struct {
                             @as(f32, @floatFromInt(self.screen.width)) / 2.0 - text_size.x / 2.0,
                             @as(f32, @floatFromInt(self.screen.height)) - text_size.y / 2 - 128,
                         ),
-                        @intFromEnum(engine.FontSize.title),
+                        @backingInt(engine.FontSize.title),
                         0.0,
                         .white,
                     );
@@ -151,7 +148,9 @@ const Game = struct {
                 .in_game => {
                     // UPDATES
                     self.world.update(&self.camera);
-                    self.player.update(&self.camera);
+                    self.player.update(&self.world, &self.camera);
+
+                    self.camera.update(.third_person);
 
                     // DRAWING
                     {
@@ -178,7 +177,7 @@ const Game = struct {
 };
 
 pub fn main() !void {
-    var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
+    var debug_allocator = std.heap.DebugAllocator(.{}).init;
     defer _ = debug_allocator.deinit();
     const gpa = debug_allocator.allocator();
 

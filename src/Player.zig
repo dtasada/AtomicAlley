@@ -1,19 +1,28 @@
 const std = @import("std");
 const rl = @import("raylib");
 const rcamera = @import("rcamera.zig");
+const World = @import("world.zig").World;
 const Self = @This();
 
 pos: rl.Vector3,
 model: rl.Model,
+hitbox_size: rl.Vector3 = .init(0.7, 1.9, 0.4), // ts magic number ong do not change
 
 pub fn init(pos: rl.Vector3, light_shader: rl.Shader) !Self {
     const model = try rl.loadModel("resources/models/dexter.obj");
     model.materials[0].shader = light_shader;
 
-    return .{ .pos = pos, .model = model };
+    return .{
+        .pos = pos,
+        .model = model,
+    };
 }
 
-pub fn update(self: *Self, camera: *rl.Camera) void {
+pub fn deinit(self: *Self) void {
+    self.model.unload();
+}
+
+pub fn update(self: *Self, world: *const World, camera: *rl.Camera) void {
     var move_vec: rl.Vector2 = .zero();
     if (rl.isKeyDown(.w)) {
         move_vec = move_vec.add(rl.Vector2.init(0, -1).rotate(std.math.pi * -(1.0 / 4.0)));
@@ -27,25 +36,49 @@ pub fn update(self: *Self, camera: *rl.Camera) void {
     if (rl.isKeyDown(.d)) {
         move_vec = move_vec.add(rl.Vector2.init(0, -1).rotate(std.math.pi * (1.0 / 4.0)));
     }
-    const speed: f32 = 0.7;
+
+    // wall collision
+    for (0..3) |y| for (0..3) |x| { // assuming player size less than 2 tiles
+        // iter -1..1
+        const px: usize = @trunc(self.pos.x);
+        const py: usize = @trunc(self.pos.z);
+
+        if (px <= 0 or py <= 0) continue; // debugging
+
+        const tile = world.grid[py + y - 1][px + x - 1];
+        const player_hitbox: rl.Rectangle = .init(
+            self.pos.x - self.hitbox_size.x / 2,
+            self.pos.z - self.hitbox_size.z / 2,
+            self.hitbox_size.x,
+            self.hitbox_size.z,
+        );
+
+        const tile_hitbox: rl.Rectangle = .init(@floatFromInt(px + x - 1), @floatFromInt(py + y - 1), 1, 1);
+
+        std.debug.print("{}, player: {}, tile: {}\n", .{ tile, player_hitbox, tile_hitbox });
+
+        if (rl.checkCollisionRecs(player_hitbox, tile_hitbox) and
+            !rl.isMouseButtonDown(.right)) switch (tile) {
+            .hwall => move_vec.y = tile_hitbox.y + tile_hitbox.height - (self.pos.z - player_hitbox.height / 2),
+            .vwall => move_vec.x = tile_hitbox.x + tile_hitbox.width - (self.pos.x - player_hitbox.width / 2),
+            else => {},
+        };
+    };
+
+    const speed: f32 = 0.14;
     move_vec = move_vec.normalize().scale(speed);
     self.pos.x += move_vec.x;
     self.pos.z += move_vec.y;
 
     const m: f32 = 0.2;
-    const delta = rl.Vector3.init(
-        self.pos.x - camera.target.x,
-        0,
-        self.pos.z - camera.target.z,
-    ).scale(m);
+    const delta = rl.Vector3.init(self.pos.x - camera.target.x, 0, self.pos.z - camera.target.z)
+        .scale(m);
     camera.position = camera.position.add(delta);
     camera.target = camera.target.add(delta);
 }
 
 pub fn draw(self: Self) void {
-    rl.drawModel(self.model, self.pos, 1.8, .light_gray);
-}
-
-pub fn deinit(self: *Self) void {
-    rl.unloadModel(self.model);
+    const draw_pos: rl.Vector3 = .init(self.pos.x, self.pos.y - 0.3, self.pos.z);
+    rl.drawModel(self.model, draw_pos, 0.3, .light_gray);
+    rl.drawCubeWiresV(self.pos, self.hitbox_size, .red); // draw hitbox
 }
