@@ -1,7 +1,7 @@
 const std = @import("std");
 const rl = @import("raylib");
 const engine = @import("engine.zig");
-const World = @import("world.zig");
+const world = @import("world.zig");
 const Player = @import("Player.zig");
 const Light = @import("Light.zig");
 const rcamera = @import("rcamera.zig");
@@ -18,13 +18,16 @@ const Screen = struct {
     height: i32,
 };
 
+const WORLD_W: usize = 128;
+const WORLD_H: usize = 128;
+
 const Game = struct {
     screen: Screen,
     title_screen: engine.Texture,
     title_music: rl.Sound,
     state: State,
     camera: rl.Camera3D,
-    world: World,
+    world: world.World(WORLD_W, WORLD_H),
     player: Player,
     prng: std.Random.DefaultPrng,
     rand: std.Random,
@@ -71,13 +74,13 @@ const Game = struct {
             },
             .state = .title,
             .camera = .{
-                .position = .init(71, 90, 71),
+                .position = .init(71, 80, 71),
                 .target = .init(0, 0, 0),
                 .up = .init(0, 1, 0),
                 .fovy = 60,
                 .projection = .orthographic,
             },
-            .player = try .init(.zero(), light_shader),
+            .player = try .init(.init(0, 7, 0), light_shader),
             .prng = .init(@intFromFloat(rl.getTime() * 1000)),
             .world = undefined,
             .rand = undefined,
@@ -87,10 +90,16 @@ const Game = struct {
         };
 
         game.rand = game.prng.random();
-        game.world = try .init(gpa, game.rand, .{ 128, 128 });
-        try game.lights.append(gpa, .init(.one(), .zero(), .orange, 1.0, game.light_shader));
+        game.world = try .init(gpa, game.rand);
+        try game.lights.append(gpa, .init(
+            .init(5, 300, 5),
+            .zero(),
+            .white,
+            1.0,
+            game.light_shader,
+        ));
 
-        rl.playSound(game.title_music);
+        // rl.playSound(game.title_music);
 
         return game;
     }
@@ -109,7 +118,7 @@ const Game = struct {
 
     fn loop(self: *Game) void {
         while (!rl.windowShouldClose()) {
-            rl.clearBackground(.dark_gray);
+            rl.clearBackground(.init(20, 20, 20, 255));
 
             rl.beginDrawing();
 
@@ -140,20 +149,24 @@ const Game = struct {
                     if (rl.isKeyPressed(.space)) self.state = .in_game;
                 },
                 .in_game => {
-                    rl.beginMode3D(self.camera);
-                    self.light_shader.activate();
-
-                    Light.updateLights(&self.camera, self.light_shader, &self.lights);
-
-                    // world stuff
-                    self.world.draw();
-
-                    // player stuff
+                    // UPDATES
+                    self.world.update(&self.camera);
                     self.player.update(&self.camera);
-                    self.player.draw();
 
-                    self.light_shader.deactivate();
-                    rl.endMode3D();
+                    // DRAWING
+                    {
+                        rl.beginMode3D(self.camera);
+                        rl.beginBlendMode(.alpha);
+                        defer rl.endMode3D();
+                        defer rl.endBlendMode();
+
+                        // self.light_shader.activate();
+
+                        // Light.updateLights(&self.camera, self.light_shader, &self.lights);
+
+                        self.player.draw();
+                        self.world.draw();
+                    }
                 },
             }
 
