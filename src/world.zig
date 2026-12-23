@@ -137,7 +137,7 @@ pub fn World(comptime world_w: usize, comptime world_h: usize) type {
         minimap_type: MinimapType = .bsp,
 
         pub fn init(gpa: std.mem.Allocator, rand: std.Random) !Self {
-            var grid: [world_size]Tile = [_]Tile{.none} ** (world_size);
+            var grid: [world_size]Tile = @splat(.none);
 
             // I. start the BSP by generating root node (which will recursively generate)
             // the children as well
@@ -437,7 +437,7 @@ pub fn World(comptime world_w: usize, comptime world_h: usize) type {
             out: *std.ArrayList(Terrain),
             scale: f32,
         ) !void {
-            var merged: [world_size]bool = .{false} ** world_size;
+            var merged: [world_size]bool = @splat(false);
 
             for (0..world_h) |y| {
                 for (0..world_w) |x| {
@@ -505,7 +505,7 @@ pub fn World(comptime world_w: usize, comptime world_h: usize) type {
         }
 
         fn widenWalls(grid: *[world_size]Tile) void {
-            var marked: [world_size]bool = .{false} ** world_size;
+            var marked: [world_size]bool = @splat(false);
 
             for (0..world_h) |y| {
                 for (0..world_w) |x| {
