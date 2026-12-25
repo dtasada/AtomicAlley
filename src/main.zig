@@ -150,8 +150,6 @@ const Game = struct {
                     self.world.update(&self.camera);
                     self.player.update(&self.world, &self.camera);
 
-                    self.camera.update(.third_person);
-
                     // DRAWING
                     {
                         rl.beginMode3D(self.camera);
